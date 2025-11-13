@@ -8,38 +8,42 @@ import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api/httpClient';
 import { useAuth } from '@/lib/hooks/useAuth';
 import { toast } from 'sonner'; 
-import { Product } from '@/lib/data/mock-products'; // Used for local type definition
+import { Product } from '@/lib/types';
 
 // --- API Response & Type Definitions ---
 // Matches the structure returned by GET /api/cart
 interface CartResponse {
   items: CartDetailItem[];
+  // Use a combined totals object now calculated server-side (default to standard shipping)
   totals: {
-    subtotal: number;
-    tax: number;
+    subtotal: number; // Actual value after discount applied to subtotal
     shipping: number;
+    tax: number;
+    discountAmount: number;
     grandTotal: number;
   };
+  cartTotal: number; // Original raw subtotal (before any discounts/tax/shipping)
 }
 
 export interface CartDetailItem {
   productId: number;
   quantity: number;
   product: Product; // Full product details included here
-  subtotal: number;
+  subtotal: number; // Price * Quantity (raw, per line item)
 }
 
 interface CartContextType {
   cartDetails: CartDetailItem[];
-  cartTotal: number;
+  // Renamed from cartTotal to rawCartSubtotal for clarity on the client
+  rawCartSubtotal: number; 
   totalItems: number;
-  totals: CartResponse['totals'] | undefined;
+  totals: CartResponse['totals'] | undefined; // Final calculated summary
   isLoading: boolean;
   addToCart: (productId: number, quantity?: number) => void;
   removeFromCart: (productId: number) => void;
   updateQuantity: (productId: number, quantity: number) => void;
   clearCart: () => void;
-  refetchCart: () => void; // Added for manual checkout trigger
+  refetchCart: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -56,8 +60,8 @@ const useCartLogic = () => {
   // --- 1. Fetch Cart Data (Only when logged in) ---
   const { data, isLoading, refetch } = useQuery<CartResponse>({
     queryKey: [CART_QUERY_KEY],
-    queryFn: () => apiFetch('/cart'), // Live API call
-    enabled: isLoggedIn && !isAuthLoading, // Fetch only if authenticated and auth state is settled
+    queryFn: () => apiFetch('/cart'), // Live API call returns items + default totals
+    enabled: isLoggedIn && !isAuthLoading, 
     staleTime: 1000 * 30,
   });
   
@@ -65,7 +69,8 @@ const useCartLogic = () => {
 
   const cartDetails = data?.items || [];
   const totals = data?.totals;
-  const cartTotal = totals?.subtotal || 0;
+  // Use the raw subtotal returned by the GET /api/cart endpoint for the cart page display
+  const rawCartSubtotal = data?.cartTotal || 0; 
 
   // --- 2. Derived Values ---
   const totalItems = useMemo(
@@ -84,6 +89,8 @@ const useCartLogic = () => {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [CART_QUERY_KEY] });
+      // Invalidate the secure calculation query too, if it exists
+      queryClient.invalidateQueries({ queryKey: ['checkoutTotals'] }); 
       toast.success('Cart updated.');
     },
     onError: (error: any) => {
@@ -98,6 +105,7 @@ const useCartLogic = () => {
       apiFetch(`/cart/${productId}`, { method: 'DELETE' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [CART_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ['checkoutTotals'] });
       toast.success('Item removed from cart');
     },
     onError: (error: any) => {
@@ -105,6 +113,20 @@ const useCartLogic = () => {
       toast.error(error.message || 'Failed to remove item. Try again.');
     },
   });
+
+  // Mutation for clearing the cart
+  const clearCartMutation = useMutation({
+    mutationFn: () => apiFetch('/cart/clear', { method: 'DELETE' }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [CART_QUERY_KEY] });
+      queryClient.invalidateQueries({ queryKey: ['checkoutTotals'] });
+      toast.info('Your cart has been cleared.');
+    },
+    onError: (error: any) => {
+        toast.error(error.message || 'Failed to clear cart.');
+    },
+  });
+  
 
   // --- 4. Auth-Protected Action Wrapper ---
   const checkAuthAndProceed = useCallback(
@@ -154,14 +176,13 @@ const useCartLogic = () => {
   );
 
   const clearCart = useCallback(() => {
-    // NOTE: Backend API for /api/cart/clear is missing, keeping the mock toast.
-    toast.info('Clear cart feature not yet implemented on the backend.');
-  }, []);
+    checkAuthAndProceed(() => clearCartMutation.mutate());
+  }, [clearCartMutation, checkAuthAndProceed]);
 
   // --- 6. Return All Cart Utilities ---
   return {
     cartDetails,
-    cartTotal,
+    rawCartSubtotal, // Used for cart page display
     totalItems,
     totals,
     isLoading: isLoading || isAuthLoading, // Combine loading states

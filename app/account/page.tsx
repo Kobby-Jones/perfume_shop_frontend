@@ -31,63 +31,33 @@ import { useAuth } from '@/lib/hooks/useAuth';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/httpClient';
 
+// Define the consolidated structure from the new API endpoint
 interface UserStats {
   totalOrders: number;
   totalSpent: number;
   wishlistItems: number;
   rewardPoints: number;
-  accountTier?: string;
+  accountTier: 'Bronze' | 'Silver' | 'Gold';
 }
 
 interface RecentOrder {
   id: number;
   orderNumber?: string;
-  date: string; // Changed from createdAt to match backend
+  date: string; 
   status: string;
-  total: number; // Changed from totalAmount to match backend
+  total: number;
   itemCount: number;
 }
 
+// Fetch consolidated stats from the new endpoint
 const fetchUserStats = async (): Promise<UserStats> => {
   try {
-    // Fetch from multiple endpoints and aggregate
-    const [ordersData, wishlistData] = await Promise.allSettled([
-      apiFetch('/account/orders').catch(() => ({ orders: [] })),
-      apiFetch('/wishlist').catch(() => ({ items: [] })),
-    ]);
-
-    const ordersResult = ordersData.status === 'fulfilled' ? ordersData.value : null;
-    const orders = Array.isArray(ordersResult) ? ordersResult : (ordersResult?.orders || []);
-    
-    const wishlistResult = wishlistData.status === 'fulfilled' ? wishlistData.value : null;
-    const wishlist = Array.isArray(wishlistResult) ? wishlistResult : (wishlistResult?.items || []);
-
-    // Calculate stats from orders
-    const completedOrders = orders.filter((o: any) => 
-      ['completed', 'delivered'].includes(o.status?.toLowerCase())
-    );
-    
-    const totalSpent = completedOrders.reduce((sum: number, order: any) => 
-      sum + (order.total || order.totalAmount || 0), 0
-    );
-
-    // Calculate reward points (1 point per 10 GHS spent)
-    const rewardPoints = Math.floor(totalSpent / 10);
-
-    // Determine tier based on total spent
-    let accountTier = 'Bronze';
-    if (totalSpent > 5000) accountTier = 'Gold';
-    else if (totalSpent > 2000) accountTier = 'Silver';
-
-    return {
-      totalOrders: orders.length,
-      totalSpent: totalSpent,
-      wishlistItems: wishlist.length,
-      rewardPoints: rewardPoints,
-      accountTier: accountTier,
-    };
+    // CRITICAL FIX: Fetch consolidated stats in one call
+    const data = await apiFetch('/auth/account/stats'); 
+    return data as UserStats;
   } catch (error) {
     console.error('Failed to fetch user stats:', error);
+    // Return safe defaults on error
     return {
       totalOrders: 0,
       totalSpent: 0,
@@ -101,14 +71,13 @@ const fetchUserStats = async (): Promise<UserStats> => {
 const fetchRecentOrders = async (): Promise<RecentOrder[]> => {
   try {
     const data = await apiFetch('/account/orders');
-    console.log('Recent orders data:', data); // Debug log
     
     // Handle both array response and object with orders property
     const orders = Array.isArray(data) ? data : (data?.orders || []);
     
-    // Sort by date descending and take first 3
+    // Sort by date descending and take first 3 (Assuming 'createdAt' field is available for sorting)
     const sorted = orders
-      .filter((order: any) => order.date || order.createdAt) // Filter out orders without dates
+      .filter((order: any) => order.date || order.createdAt) 
       .sort((a: any, b: any) => {
         const dateA = new Date(a.date || a.createdAt).getTime();
         const dateB = new Date(b.date || b.createdAt).getTime();
@@ -120,9 +89,9 @@ const fetchRecentOrders = async (): Promise<RecentOrder[]> => {
     return sorted.map((order: any) => ({
       id: order.id,
       orderNumber: order.orderNumber || `ORD-${order.id}`,
-      date: order.date || order.createdAt, // Support both field names
+      date: order.date || order.createdAt, 
       status: order.status,
-      total: order.total || order.totalAmount || 0,
+      total: order.total || order.orderTotal || 0, // Ensure we check for orderTotal too
       itemCount: order.items?.length || order.itemCount || 0,
     }));
   } catch (error) {
@@ -151,7 +120,6 @@ const formatDate = (dateString: string) => {
     
     const date = new Date(dateString);
     
-    // Check if date is valid
     if (isNaN(date.getTime())) {
       console.warn('Invalid date:', dateString);
       return 'Date unavailable';
