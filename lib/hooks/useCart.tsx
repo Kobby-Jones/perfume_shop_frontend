@@ -11,31 +11,29 @@ import { toast } from 'sonner';
 import { Product } from '@/lib/types';
 
 // --- API Response & Type Definitions ---
-// Matches the structure returned by GET /api/cart
 interface CartResponse {
   items: CartDetailItem[];
   // Use a combined totals object now calculated server-side (default to standard shipping)
   totals: {
-    subtotal: number; // Actual value after discount applied to subtotal
+    subtotal: number;
+    tax: number;
     shipping: number;
     tax: number;
     discountAmount: number;
     grandTotal: number;
   };
-  cartTotal: number; // Original raw subtotal (before any discounts/tax/shipping)
 }
 
 export interface CartDetailItem {
   productId: number;
   quantity: number;
   product: Product; // Full product details included here
-  subtotal: number; // Price * Quantity (raw, per line item)
+  subtotal: number;
 }
 
 interface CartContextType {
   cartDetails: CartDetailItem[];
-  // Renamed from cartTotal to rawCartSubtotal for clarity on the client
-  rawCartSubtotal: number; 
+  cartTotal: number;
   totalItems: number;
   totals: CartResponse['totals'] | undefined; // Final calculated summary
   isLoading: boolean;
@@ -50,18 +48,18 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 const CART_QUERY_KEY = 'cart';
 
 /**
- * Core cart logic integrated with backend, auth, and Sonner notifications
+ * Core cart logic with optimized mutations
  */
 const useCartLogic = () => {
   const queryClient = useQueryClient();
   const { isLoggedIn, isLoading: isAuthLoading } = useAuth();
   const router = useRouter();
 
-  // --- 1. Fetch Cart Data (Only when logged in) ---
+  // --- 1. Fetch Cart Data ---
   const { data, isLoading, refetch } = useQuery<CartResponse>({
     queryKey: [CART_QUERY_KEY],
-    queryFn: () => apiFetch('/cart'), // Live API call returns items + default totals
-    enabled: isLoggedIn && !isAuthLoading, 
+    queryFn: () => apiFetch('/cart'), // Live API call
+    enabled: isLoggedIn && !isAuthLoading, // Fetch only if authenticated and auth state is settled
     staleTime: 1000 * 30,
   });
   
@@ -69,8 +67,7 @@ const useCartLogic = () => {
 
   const cartDetails = data?.items || [];
   const totals = data?.totals;
-  // Use the raw subtotal returned by the GET /api/cart endpoint for the cart page display
-  const rawCartSubtotal = data?.cartTotal || 0; 
+  const cartTotal = totals?.subtotal || 0;
 
   // --- 2. Derived Values ---
   const totalItems = useMemo(
@@ -78,9 +75,9 @@ const useCartLogic = () => {
     [cartDetails]
   );
 
-  // --- 3. Mutations (Uses TanStack Query to keep UI in sync) ---
+  // --- 3. Optimized Mutations ---
+  // Backend now returns 204 No Content, so we rely on query invalidation
 
-  // Unified mutation for add/update
   const updateCartMutation = useMutation({
     mutationFn: ({ productId, quantity }: { productId: number; quantity: number }) =>
       apiFetch('/cart', {
@@ -88,29 +85,26 @@ const useCartLogic = () => {
         body: JSON.stringify({ productId, quantity }),
       }),
     onSuccess: () => {
+      // Invalidate to trigger background refetch
       queryClient.invalidateQueries({ queryKey: [CART_QUERY_KEY] });
-      // Invalidate the secure calculation query too, if it exists
-      queryClient.invalidateQueries({ queryKey: ['checkoutTotals'] }); 
       toast.success('Cart updated.');
     },
     onError: (error: any) => {
       console.error('Cart update failed:', error);
-      toast.error(error.message || 'Failed to update cart. Check stock and try again.');
+      toast.error(error.message || 'Failed to update cart');
     },
   });
 
-  // Mutation for removing an item
   const removeCartMutation = useMutation({
     mutationFn: (productId: number) =>
       apiFetch(`/cart/${productId}`, { method: 'DELETE' }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [CART_QUERY_KEY] });
-      queryClient.invalidateQueries({ queryKey: ['checkoutTotals'] });
       toast.success('Item removed from cart');
     },
     onError: (error: any) => {
-      console.error('Cart item removal failed:', error);
-      toast.error(error.message || 'Failed to remove item. Try again.');
+      console.error('Clear cart failed:', error);
+      toast.error(error.message || 'Failed to clear cart');
     },
   });
 
@@ -141,51 +135,102 @@ const useCartLogic = () => {
     [isLoggedIn, router]
   );
 
-  // --- 5. Cart Actions ---
+  // --- 5. Optimistic Cart Actions ---
   const addToCart = useCallback(
     (productId: number, quantity: number = 1) => {
       checkAuthAndProceed(() => {
-        // Calculate the target quantity: find existing, add new quantity
         const existingItem = cartDetails.find(item => item.productId === productId);
         const targetQuantity = (existingItem?.quantity || 0) + quantity;
+        
+        // Optimistic update
+        queryClient.setQueryData<CartResponse>([CART_QUERY_KEY], (old) => {
+          if (!old) return old;
+          
+          const itemIndex = old.items.findIndex(item => item.productId === productId);
+          if (itemIndex >= 0) {
+            // Update existing item
+            const newItems = [...old.items];
+            newItems[itemIndex] = {
+              ...newItems[itemIndex],
+              quantity: targetQuantity,
+              subtotal: newItems[itemIndex].product.price * targetQuantity,
+            };
+            return { ...old, items: newItems };
+          } else {
+            // Item not in cart yet - will be added by server
+            return old;
+          }
+        });
         
         updateCartMutation.mutate({ productId, quantity: targetQuantity });
       });
     },
-    [cartDetails, updateCartMutation, checkAuthAndProceed]
+    [cartDetails, updateCartMutation, checkAuthAndProceed, queryClient]
   );
 
   const updateQuantity = useCallback(
     (productId: number, quantity: number) => {
       checkAuthAndProceed(() => {
         if (quantity <= 0) {
+          // Optimistic removal
+          queryClient.setQueryData<CartResponse>([CART_QUERY_KEY], (old) => {
+            if (!old) return old;
+            return {
+              ...old,
+              items: old.items.filter(item => item.productId !== productId),
+            };
+          });
           removeCartMutation.mutate(productId);
           return;
         }
+        
+        // Optimistic update
+        queryClient.setQueryData<CartResponse>([CART_QUERY_KEY], (old) => {
+          if (!old) return old;
+          const newItems = old.items.map(item =>
+            item.productId === productId
+              ? { ...item, quantity, subtotal: item.product.price * quantity }
+              : item
+          );
+          return { ...old, items: newItems };
+        });
+        
         updateCartMutation.mutate({ productId, quantity });
       });
     },
-    [updateCartMutation, removeCartMutation, checkAuthAndProceed]
+    [updateCartMutation, removeCartMutation, checkAuthAndProceed, queryClient]
   );
 
   const removeFromCart = useCallback(
     (productId: number) => {
-      checkAuthAndProceed(() => removeCartMutation.mutate(productId));
+      checkAuthAndProceed(() => {
+        // Optimistic removal
+        queryClient.setQueryData<CartResponse>([CART_QUERY_KEY], (old) => {
+          if (!old) return old;
+          return {
+            ...old,
+            items: old.items.filter(item => item.productId !== productId),
+          };
+        });
+        
+        removeCartMutation.mutate(productId);
+      });
     },
-    [removeCartMutation, checkAuthAndProceed]
+    [removeCartMutation, checkAuthAndProceed, queryClient]
   );
 
   const clearCart = useCallback(() => {
-    checkAuthAndProceed(() => clearCartMutation.mutate());
-  }, [clearCartMutation, checkAuthAndProceed]);
+    // NOTE: Backend API for /api/cart/clear is missing, keeping the mock toast.
+    toast.info('Clear cart feature not yet implemented on the backend.');
+  }, []);
 
   // --- 6. Return All Cart Utilities ---
   return {
     cartDetails,
-    rawCartSubtotal, // Used for cart page display
+    cartTotal,
     totalItems,
     totals,
-    isLoading: isLoading || isAuthLoading, // Combine loading states
+    isLoading: isLoading || isAuthLoading,
     addToCart,
     removeFromCart,
     updateQuantity,

@@ -2,6 +2,8 @@
 
 'use client';
 
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { AccountLayout } from '@/components/account/AccountLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -52,7 +54,9 @@ interface RecentOrder {
 // Fetch consolidated stats from the new endpoint
 const fetchUserStats = async (): Promise<UserStats> => {
   try {
-    // CRITICAL FIX: Fetch consolidated stats in one call
+
+// CRITICAL FIX: Fetch consolidated stats in one call
+
     const data = await apiFetch('/auth/account/stats'); 
     return data as UserStats;
   } catch (error) {
@@ -72,10 +76,10 @@ const fetchRecentOrders = async (): Promise<RecentOrder[]> => {
   try {
     const data = await apiFetch('/account/orders');
     
-    // Handle both array response and object with orders property
     const orders = Array.isArray(data) ? data : (data?.orders || []);
     
-    // Sort by date descending and take first 3 (Assuming 'createdAt' field is available for sorting)
+
+// Sort by date descending and take first 3 (Assuming 'createdAt' field is available for sorting)
     const sorted = orders
       .filter((order: any) => order.date || order.createdAt) 
       .sort((a: any, b: any) => {
@@ -85,13 +89,12 @@ const fetchRecentOrders = async (): Promise<RecentOrder[]> => {
       })
       .slice(0, 3);
 
-    // Transform to match interface
     return sorted.map((order: any) => ({
       id: order.id,
       orderNumber: order.orderNumber || `ORD-${order.id}`,
       date: order.date || order.createdAt, 
       status: order.status,
-      total: order.total || order.orderTotal || 0, // Ensure we check for orderTotal too
+      total: order.total || order.orderTotal || 0,
       itemCount: order.items?.length || order.itemCount || 0,
     }));
   } catch (error) {
@@ -159,24 +162,44 @@ const getTierBadge = (tier?: string) => {
 };
 
 /**
- * User Dashboard Overview Page with real API integration
+ * User Dashboard Overview Page with role-based routing guard
  */
 export default function AccountDashboardPage() {
   const { user, isLoggedIn } = useAuth();
+  const router = useRouter();
+
+  // Router Guard: Redirect admin users to admin dashboard
+  useEffect(() => {
+    if (isLoggedIn && user?.role === 'admin') {
+      console.log('Admin user detected on customer page, redirecting to /admin');
+      router.replace('/admin'); // Use replace to prevent back navigation to this page
+    }
+  }, [isLoggedIn, user?.role, router]);
 
   const { data: stats, isLoading: statsLoading } = useQuery<UserStats>({
     queryKey: ['userStats'],
     queryFn: fetchUserStats,
-    enabled: isLoggedIn,
-    staleTime: 1000 * 60 * 2, // Cache for 2 minutes
+    enabled: isLoggedIn && user?.role !== 'admin', // Don't fetch if admin
+    staleTime: 1000 * 60 * 2,
   });
 
   const { data: recentOrders, isLoading: ordersLoading } = useQuery<RecentOrder[]>({
     queryKey: ['userRecentOrders'],
     queryFn: fetchRecentOrders,
-    enabled: isLoggedIn,
-    staleTime: 1000 * 60 * 1, // Cache for 1 minute
+    enabled: isLoggedIn && user?.role !== 'admin', // Don't fetch if admin
+    staleTime: 1000 * 60 * 1,
   });
+
+  // Show loading state during redirect check or data fetching
+  if (!isLoggedIn || user?.role === 'admin' || (statsLoading && !stats)) {
+    return (
+      <AccountLayout>
+        <div className="flex justify-center py-12">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" />
+        </div>
+      </AccountLayout>
+    );
+  }
 
   const userName = user?.name || 'Valued Customer';
   const userEmail = user?.email || '';
@@ -186,16 +209,6 @@ export default function AccountDashboardPage() {
 
   const tierBadge = getTierBadge(stats?.accountTier);
   const isLoading = statsLoading || ordersLoading;
-
-  if (isLoading && !stats) {
-    return (
-      <AccountLayout>
-        <div className="flex justify-center py-12">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
-      </AccountLayout>
-    );
-  }
 
   return (
     <AccountLayout>
