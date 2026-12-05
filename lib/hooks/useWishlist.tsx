@@ -9,7 +9,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api/httpClient'; 
 import { useAuth } from './useAuth';
 import { toast } from 'sonner';
-import { Product } from '@/lib/types'
+import { Product } from '@/lib/types';
+
 
 // Define the expected structure
 interface WishlistItem {

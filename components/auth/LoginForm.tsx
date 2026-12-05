@@ -9,65 +9,46 @@ import * as z from 'zod';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
+import { Eye, EyeOff, Phone } from 'lucide-react';
 
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { AuthLayout } from './AuthLayout';
 
-// Schema for login validation
 const loginSchema = z.object({
-  email: z.string().email({ message: 'Invalid email address.' }),
-  password: z.string().min(6, { message: 'Password must be at least 6 characters.' }),
+  phoneNumber: z.string().min(10, { message: 'Enter a valid phone number (e.g. 024...)' }),
+  password: z.string().min(1, { message: 'Password is required.' }),
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
 
-/**
- * LoginForm
- * Handles user authentication via backend API.
- * Displays server errors and redirects based on user role.
- */
 export function LoginForm() {
   const { login } = useAuth();
   const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: '',
-      password: '',
-    },
+    defaultValues: { phoneNumber: '', password: '' },
   });
-
-  const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const onSubmit = async (data: LoginFormData) => {
     setError(null);
     setIsSubmitting(true);
 
     try {
-      const response = await login(data.email, data.password);
+      const user = await login(data.phoneNumber, data.password);
       
-      // Extract user role from the response
-      // The login function should return the full response including user data
-      const userRole = (response as any)?.user?.role || (response as any)?.role;
-      
-      console.log('Login successful, user role:', userRole); // Debug log
-      
-      // Role-based redirection
-      if (userRole === 'admin') {
-        console.log('Redirecting admin to /admin'); // Debug log
+      // Role-based redirect
+      if (user?.role === 'admin' || user?.role === 'staff') {
         router.push('/admin');
       } else {
-        console.log('Redirecting customer to /account'); // Debug log
         router.push('/account');
       }
-
     } catch (err: any) {
-      // Handle API or network errors
-      console.error('Login error:', err); // Debug log
       setError(err.message || 'Login failed. Please check your credentials.');
       setIsSubmitting(false);
     }
@@ -77,7 +58,6 @@ export function LoginForm() {
     <AuthLayout title="Welcome Back">
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-          {/* Display API error if any */}
           {error && (
             <div className="text-sm text-red-500 bg-red-50 p-3 rounded-md border border-red-200">
               {error}
@@ -86,12 +66,15 @@ export function LoginForm() {
 
           <FormField
             control={form.control}
-            name="email"
+            name="phoneNumber"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Email</FormLabel>
+                <FormLabel>Phone Number</FormLabel>
                 <FormControl>
-                  <Input placeholder="you@example.com" type="email" {...field} />
+                  <div className="relative">
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input placeholder="024XXXXXXX" {...field} className="pl-10" />
+                  </div>
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -105,7 +88,21 @@ export function LoginForm() {
               <FormItem>
                 <FormLabel>Password</FormLabel>
                 <FormControl>
-                  <Input placeholder="••••••••" type="password" {...field} />
+                  <div className="relative">
+                    <Input 
+                      placeholder="••••••••" 
+                      type={showPassword ? "text" : "password"} 
+                      {...field} 
+                      className="pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -113,13 +110,13 @@ export function LoginForm() {
           />
 
           <div className="flex justify-end text-sm">
-            <Link href="/account/auth/forgot-password" className="text-primary hover:underline transition-colors">
+            <Link href="/account/auth/forgot-password" className="text-primary hover:underline">
               Forgot Password?
             </Link>
           </div>
 
           <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? 'Authenticating...' : 'Sign In'}
+            {isSubmitting ? 'Signing In...' : 'Sign In'}
           </Button>
         </form>
       </Form>

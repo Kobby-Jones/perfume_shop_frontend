@@ -17,8 +17,13 @@ import { apiFetch } from '@/lib/api/httpClient';
 
 // Password schema
 const passwordSchema = z.object({
-  currentPassword: z.string().min(6, { message: 'Required for verification.' }),
-  newPassword: z.string().min(8, { message: 'New password must be at least 8 characters.' }),
+ currentPassword: z.string().min(8, { message: 'Required for verification.' }),
+ newPassword: z
+  .string()
+  .min(8, { message: "Min 8 characters." })
+  .regex(/[A-Z]/, { message: "Must contain an uppercase letter." })
+  .regex(/[a-z]/, { message: "Must contain a lowercase letter." })
+  .regex(/[0-9]/, { message: "Must contain a number." }),
   confirmPassword: z.string(),
 }).refine((data) => data.newPassword === data.confirmPassword, {
   message: 'Passwords do not match.',
@@ -29,7 +34,7 @@ type PasswordFormData = z.infer<typeof passwordSchema>;
 
 /**
  * Integrated Change Password Form
- * - Uses API endpoint: PUT /account/password
+ * - Uses API endpoint: PUT /auth/password
  * - Displays toast notifications via Sonner
  * - Resets form on success
  */
@@ -46,7 +51,7 @@ export function ChangePasswordForm() {
   // Query mutation for password change
   const changePasswordMutation = useMutation({
     mutationFn: async (data: PasswordFormData) => {
-      return apiFetch('/account/password', {
+      return apiFetch('/auth/password', {
         method: 'PUT',
         body: JSON.stringify({
           currentPassword: data.currentPassword,
