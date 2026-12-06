@@ -54,8 +54,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     setIsSidebarOpen(false);
   }, [pathname]);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    if (!(await logout())) return;
     router.push('/account/auth/login');
     alert({ title: "Signed Out", message: "Logged out of Management Dashboard.", variant: 'info' });
   };

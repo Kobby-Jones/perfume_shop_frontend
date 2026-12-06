@@ -1,3 +1,4 @@
+import { getApiBaseUrl } from '@/lib/api/baseUrl';
 // app/shop/page.tsx
 
 import { Metadata } from 'next';
@@ -23,8 +24,7 @@ interface ShopPageProps {
 
 async function getProducts(searchParams: any) {
   const baseUrl =
-    process.env.NEXT_PUBLIC_API_BASE_URL ||
-    'https://scentia-api.onrender.com/api';
+    getApiBaseUrl();
 
   const params = new URLSearchParams();
   if (searchParams.category) params.append('category', searchParams.category);

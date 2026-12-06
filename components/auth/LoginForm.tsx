@@ -9,7 +9,7 @@ import * as z from 'zod';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { Eye, EyeOff, Phone } from 'lucide-react';
+import { Eye, EyeOff, Mail } from 'lucide-react';
 
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { AuthLayout } from './AuthLayout';
 
 const loginSchema = z.object({
-  phoneNumber: z.string().min(10, { message: 'Enter a valid phone number (e.g. 024...)' }),
+  email: z.string().trim().max(254).email({ message: 'Enter a valid email address.' }),
   password: z.string().min(1, { message: 'Password is required.' }),
 });
 
@@ -32,7 +32,7 @@ export function LoginForm() {
 
   const form = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { phoneNumber: '', password: '' },
+    defaultValues: { email: '', password: '' },
   });
 
   const onSubmit = async (data: LoginFormData) => {
@@ -40,7 +40,7 @@ export function LoginForm() {
     setIsSubmitting(true);
 
     try {
-      const user = await login(data.phoneNumber, data.password);
+      const user = await login(data.email, data.password);
       
       // Role-based redirect
       if (user?.role === 'admin' || user?.role === 'staff') {
@@ -66,14 +66,14 @@ export function LoginForm() {
 
           <FormField
             control={form.control}
-            name="phoneNumber"
+            name="email"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Phone Number</FormLabel>
+                <FormLabel>Email address</FormLabel>
                 <FormControl>
                   <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input placeholder="024XXXXXXX" {...field} className="pl-10" />
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <Input type="email" autoComplete="email" placeholder="you@example.com" {...field} className="pl-10" />
                   </div>
                 </FormControl>
                 <FormMessage />
@@ -90,7 +90,7 @@ export function LoginForm() {
                 <FormControl>
                   <div className="relative">
                     <Input 
-                      placeholder="••••••••" 
+                      autoComplete="current-password" placeholder="••••••••" 
                       type={showPassword ? "text" : "password"} 
                       {...field} 
                       className="pr-10"

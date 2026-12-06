@@ -13,17 +13,17 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { useAuth } from '@/lib/hooks/useAuth';
+import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api/httpClient';
 
 // Password schema
 const passwordSchema = z.object({
- currentPassword: z.string().min(8, { message: 'Required for verification.' }),
+ currentPassword: z.string().min(1, { message: 'Required for verification.' }),
  newPassword: z
   .string()
-  .min(8, { message: "Min 8 characters." })
-  .regex(/[A-Z]/, { message: "Must contain an uppercase letter." })
-  .regex(/[a-z]/, { message: "Must contain a lowercase letter." })
-  .regex(/[0-9]/, { message: "Must contain a number." }),
+  .min(12, { message: "Minimum 12 characters." })
+  .refine(v => new TextEncoder().encode(v).length <= 72, "Maximum 72 UTF-8 bytes."),
   confirmPassword: z.string(),
 }).refine((data) => data.newPassword === data.confirmPassword, {
   message: 'Passwords do not match.',
@@ -39,6 +39,8 @@ type PasswordFormData = z.infer<typeof passwordSchema>;
  * - Resets form on success
  */
 export function ChangePasswordForm() {
+  const { clearSession } = useAuth();
+  const router = useRouter();
   const form = useForm<PasswordFormData>({
     resolver: zodResolver(passwordSchema),
     defaultValues: {
@@ -60,8 +62,10 @@ export function ChangePasswordForm() {
       });
     },
     onSuccess: () => {
-      toast.success('Password updated successfully');
+      toast.success('Password updated. Please sign in again.');
       form.reset();
+      clearSession();
+      router.replace('/account/auth/login');
     },
     onError: (error: any) => {
       toast.error(error.message || 'Password update failed. Please check your current password.');

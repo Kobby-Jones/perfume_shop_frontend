@@ -47,8 +47,8 @@ export function Header() {
   const { isLoggedIn, user, logout } = useAuth();
   const router = useRouter();
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    if (!(await logout())) return;
     router.push('/account/auth/login');
   };
 

@@ -25,7 +25,7 @@ export function AuthLayout({ title, children }: AuthLayoutProps) {
       <Card className="w-full max-w-md shadow-xl border-t-4 border-primary/50">
         <CardHeader className="text-center">
           <CardTitle className="text-3xl font-bold text-primary">{title}</CardTitle>
-          <p className="text-sm text-foreground/60">Scentia Account Access</p>
+          <p className="text-sm text-foreground/60">SCENT HAVEN Account Access</p>
         </CardHeader>
         <CardContent>
           {/* Professional Security Alert */}
@@ -33,7 +33,7 @@ export function AuthLayout({ title, children }: AuthLayoutProps) {
             <Shield className="h-4 w-4" />
             <AlertTitle>Secure Access</AlertTitle>
             <AlertDescription>
-              Your personal information is protected with industry-standard encryption.
+              Never share your password or account verification links.
             </AlertDescription>
           </Alert>
           {children}

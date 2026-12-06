@@ -18,7 +18,6 @@ interface CartResponse {
     subtotal: number;
     tax: number;
     shipping: number;
-    tax: number;
     discountAmount: number;
     grandTotal: number;
   };
@@ -34,6 +33,7 @@ export interface CartDetailItem {
 interface CartContextType {
   cartDetails: CartDetailItem[];
   cartTotal: number;
+  rawCartSubtotal: number;
   totalItems: number;
   totals: CartResponse['totals'] | undefined; // Final calculated summary
   isLoading: boolean;
@@ -228,6 +228,7 @@ const useCartLogic = () => {
   return {
     cartDetails,
     cartTotal,
+    rawCartSubtotal: cartTotal,
     totalItems,
     totals,
     isLoading: isLoading || isAuthLoading,

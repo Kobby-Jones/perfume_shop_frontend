@@ -1,3 +1,4 @@
+import { getApiBaseUrl } from '@/lib/api/baseUrl';
 // app/product/[id]/page.tsx
 
 import { Metadata } from 'next';
@@ -13,8 +14,7 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 async function getProduct(id: string): Promise<Product | null> {
   try {
     const baseUrl =
-      process.env.NEXT_PUBLIC_API_BASE_URL ||
-      'https://scentia-api.onrender.com/api';
+      getApiBaseUrl();
 
     const res = await fetch(`${baseUrl}/products/${id}`, {
       cache: 'no-store',
@@ -34,8 +34,7 @@ async function getRelatedProducts(
 ): Promise<Product[]> {
   try {
     const baseUrl =
-      process.env.NEXT_PUBLIC_API_BASE_URL ||
-      'https://scentia-api.onrender.com/api';
+      getApiBaseUrl();
 
     const res = await fetch(
       `${baseUrl}/products?category=${category}&limit=5`,

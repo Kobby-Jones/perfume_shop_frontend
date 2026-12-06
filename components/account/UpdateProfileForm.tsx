@@ -47,7 +47,7 @@ export function UpdateProfileForm() {
 
   const updateProfileMutation = useMutation({
     mutationFn: (data: ProfileFormData) =>
-      apiFetch('/account/profile', {
+      apiFetch('/auth/profile', {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
@@ -84,10 +84,10 @@ export function UpdateProfileForm() {
 
         {/* Phone Number Field (Read-Only) */}
         <div className="space-y-2">
-            <FormLabel>Phone Number</FormLabel>
-            <Input value={profile?.phoneNumber || ''} disabled className="bg-muted" />
+            <FormLabel>Email address</FormLabel>
+            <Input value={profile?.email || ''} disabled className="bg-muted" />
             <FormDescription className="text-xs">
-                To change your phone number, please contact support or re-register.
+                Email changes require verification and are not yet supported.
             </FormDescription>
         </div>
 

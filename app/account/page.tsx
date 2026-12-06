@@ -58,7 +58,7 @@ const fetchUserStats = async (): Promise<UserStats> => {
 // CRITICAL FIX: Fetch consolidated stats in one call
 
     const data = await apiFetch('/auth/account/stats'); 
-    return data as UserStats;
+    return data.stats as UserStats;
   } catch (error) {
     console.error('Failed to fetch user stats:', error);
     // Return safe defaults on error
@@ -165,12 +165,14 @@ const getTierBadge = (tier?: string) => {
  * User Dashboard Overview Page with role-based routing guard
  */
 export default function AccountDashboardPage() {
-  const { user, isLoggedIn } = useAuth();
+  const { user, isLoggedIn, isLoading: authLoading } = useAuth();
   const router = useRouter();
+
+  useEffect(() => { if (!authLoading && !isLoggedIn) router.replace('/account/auth/login'); }, [authLoading, isLoggedIn, router]);
 
   // Router Guard: Redirect admin users to admin dashboard
   useEffect(() => {
-    if (isLoggedIn && user?.role === 'admin') {
+    if (isLoggedIn && (user?.role === 'admin' || user?.role === 'staff')) {
       console.log('Admin user detected on customer page, redirecting to /admin');
       router.replace('/admin'); // Use replace to prevent back navigation to this page
     }
@@ -179,19 +181,19 @@ export default function AccountDashboardPage() {
   const { data: stats, isLoading: statsLoading } = useQuery<UserStats>({
     queryKey: ['userStats'],
     queryFn: fetchUserStats,
-    enabled: isLoggedIn && user?.role !== 'admin', // Don't fetch if admin
+    enabled: isLoggedIn && user?.role !== 'admin' && user?.role !== 'staff', // Don't fetch if admin
     staleTime: 1000 * 60 * 2,
   });
 
   const { data: recentOrders, isLoading: ordersLoading } = useQuery<RecentOrder[]>({
     queryKey: ['userRecentOrders'],
     queryFn: fetchRecentOrders,
-    enabled: isLoggedIn && user?.role !== 'admin', // Don't fetch if admin
+    enabled: isLoggedIn && user?.role !== 'admin' && user?.role !== 'staff', // Don't fetch if admin
     staleTime: 1000 * 60 * 1,
   });
 
   // Show loading state during redirect check or data fetching
-  if (!isLoggedIn || user?.role === 'admin' || (statsLoading && !stats)) {
+  if (!isLoggedIn || (user?.role === 'admin' || user?.role === 'staff') || (statsLoading && !stats)) {
     return (
       <AccountLayout>
         <div className="flex justify-center py-12">

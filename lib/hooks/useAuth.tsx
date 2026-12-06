@@ -1,178 +1,23 @@
-// lib/hooks/useAuth.tsx
-
 'use client';
-
-import { createContext, useContext, useState, useMemo, ReactNode, useEffect, useCallback } from 'react';
-import { apiFetch, setToken, removeToken, getToken, setCsrfToken, removeCsrfToken } from '@/lib/api/httpClient';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode, useRef } from 'react';
+import { apiFetch, getToken, setToken, removeToken, ApiError } from '@/lib/api/httpClient';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-
-// Updated User interface to match backend
-interface User {
-  id: number;
-  name: string;
-  phoneNumber: string; // Primary identifier
-  email?: string;      // Optional now
-  role: 'user' | 'admin' | 'staff';
-  createdAt?: string; 
+interface User { id:number; name:string; email?:string|null; phoneNumber?:string|null; role:'user'|'admin'|'staff'; createdAt?:string; }
+interface AuthContextType { isLoggedIn:boolean; user:User|null; isLoading:boolean; login:(email:string,password:string)=>Promise<User>; register:(name:string,email:string)=>Promise<void>; logout:()=>Promise<boolean>; clearSession:()=>void; refetchUser:()=>Promise<void>; }
+const AuthContext = createContext<AuthContextType|undefined>(undefined);
+export function AuthProvider({children}:{children:ReactNode}) {
+ const [user,setUser]=useState<User|null>(null); const [isLoading,setLoading]=useState(true);
+ const queryClient=useQueryClient(); const generation=useRef(0);
+ const clearSession=useCallback(()=>{ generation.current++; removeToken(); setUser(null); setLoading(false); void queryClient.cancelQueries(); queryClient.clear(); },[queryClient]);
+ const refetchUser=useCallback(async()=>{ const current=generation.current; const token=getToken(); if(!token){ if(current===generation.current){setUser(null);setLoading(false);} return; }
+ try { const data=await apiFetch('/auth/me'); if(current===generation.current && token===getToken()) setUser(data.user); }
+ catch(e){ if(current===generation.current){ if(e instanceof ApiError && e.statusCode===401) clearSession(); else {setUser(null); toast.error('Unable to validate your session. Please sign in again.');} } }
+ finally {if(current===generation.current)setLoading(false);} },[clearSession]);
+ useEffect(()=>{void refetchUser(); const invalid=()=>clearSession(); const focus=()=>{if(getToken())void refetchUser();}; window.addEventListener('scenthaven:session-invalid',invalid);window.addEventListener('focus',focus); const timer=setInterval(focus,60000); return()=>{window.removeEventListener('scenthaven:session-invalid',invalid);window.removeEventListener('focus',focus);clearInterval(timer);};},[refetchUser,clearSession]);
+ const login=async(email:string,password:string)=>{ const data=await apiFetch('/auth/login',{method:'POST',body:JSON.stringify({email:email.trim().toLowerCase(),password})}); if(!data.token||!data.user)throw new Error('Invalid login response.'); generation.current++; await queryClient.cancelQueries();queryClient.clear();setToken(data.token);setUser(data.user);setLoading(false);return data.user as User;};
+ const register=async(name:string,email:string)=>{await apiFetch('/auth/register',{method:'POST',body:JSON.stringify({name:name.trim(),email:email.trim().toLowerCase()})});};
+ const logout=async()=>{try{if(getToken())await apiFetch('/auth/logout',{method:'POST'});clearSession();toast.success('Signed out.');return true;}catch(e){if(e instanceof ApiError&&e.statusCode===401){clearSession();return true;}toast.error('Sign-out could not be confirmed. Please retry.');return false;}};
+ return <AuthContext.Provider value={{user,isLoggedIn:!!user,isLoading,login,register,logout,clearSession,refetchUser}}>{children}</AuthContext.Provider>;
 }
-
-interface AuthContextType {
-  isLoggedIn: boolean;
-  user: User | null;
-  login: (phoneNumber: string, password: string) => Promise<User>;
-  register: (name: string, phoneNumber: string, password: string) => Promise<void>;
-  verifyOtp: (phoneNumber: string, otp: string) => Promise<User>; // NEW: OTP Verification
-  resendOtp: (phoneNumber: string) => Promise<void>; // NEW: Resend OTP
-  logout: () => void;
-  isLoading: boolean;
-  refetchUser: () => Promise<void>;
-}
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-const API_URLS = {
-  ME: '/auth/me',
-  LOGIN: '/auth/login',
-  REGISTER: '/auth/register',
-  VERIFY: '/auth/verify',     // Backend endpoint for OTP verification
-  RESEND: '/auth/resend-otp', // Backend endpoint for resending OTP
-  LOGOUT: '/auth/logout',
-  CSRF_TOKEN: '/csrf-token',
-};
-
-const fetchCsrfToken = async () => {
-  try {
-    if (typeof window === 'undefined') return;
-    const csrfData = await apiFetch(API_URLS.CSRF_TOKEN);
-    if (csrfData.csrfToken) setCsrfToken(csrfData.csrfToken);
-  } catch (e) {
-    console.error('Failed to fetch CSRF token:', e);
-  }
-};
-
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const refetchUser = useCallback(async () => {
-    const token = getToken();
-    await fetchCsrfToken(); // Ensure CSRF is always fresh on load
-
-    if (!token) {
-        setIsLoggedIn(false);
-        setUser(null);
-        setIsLoading(false);
-        return;
-    }
-
-    try {
-      const data = await apiFetch(API_URLS.ME);
-      setIsLoggedIn(true);
-      setUser(data.user);
-    } catch (error) {
-      console.error('Session validation failed:', error);
-      removeToken();
-      setIsLoggedIn(false);
-      setUser(null);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refetchUser();
-  }, [refetchUser]);
-
-  // --- Login (Phone + Password) ---
-  const login = async (phoneNumber: string, password: string) => {
-    setIsLoading(true);
-    try {
-      const data = await apiFetch(API_URLS.LOGIN, {
-        method: 'POST',
-        body: JSON.stringify({ phoneNumber, password }),
-      });
-      
-      setToken(data.token);
-      setIsLoggedIn(true);
-      setUser(data.user);
-      await fetchCsrfToken();
-      return data.user;
-    } catch (error) {
-      setIsLoading(false);
-      throw error; 
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // --- Register (Step 1: Send OTP) ---
-  const register = async (name: string, phoneNumber: string, password: string) => {
-    setIsLoading(true);
-    try {
-      // This triggers the SMS but does NOT log the user in yet
-      await apiFetch(API_URLS.REGISTER, {
-        method: 'POST',
-        body: JSON.stringify({ name, phoneNumber, password }),
-      });
-      
-      await fetchCsrfToken();
-    } catch (error) {
-      setIsLoading(false);
-      throw error;
-    } finally {
-        setIsLoading(false);
-    }
-  };
-
-  // --- Verify OTP (Step 2: Confirm & Login) ---
-  const verifyOtp = async (phoneNumber: string, otp: string) => {
-    setIsLoading(true);
-    try {
-      const data = await apiFetch(API_URLS.VERIFY, {
-        method: 'POST',
-        body: JSON.stringify({ phoneNumber, otp }),
-      });
-
-      setToken(data.token);
-      setIsLoggedIn(true);
-      setUser(data.user);
-      await fetchCsrfToken();
-      return data.user;
-    } catch (error) {
-      setIsLoading(false);
-      throw error;
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // --- Resend OTP ---
-  const resendOtp = async (phoneNumber: string) => {
-      await apiFetch(API_URLS.RESEND, {
-          method: 'POST',
-          body: JSON.stringify({ phoneNumber })
-      });
-  };
-
-  const logout = () => {
-    apiFetch(API_URLS.LOGOUT, { method: 'POST' }).catch(console.error);
-    removeToken();
-    setIsLoggedIn(false);
-    setUser(null);
-    fetchCsrfToken();
-    toast.info("You have been signed out.");
-  };
-
-  const value = useMemo(() => ({
-      isLoggedIn, user, login, register, verifyOtp, resendOtp, logout, isLoading, refetchUser
-  }), [isLoggedIn, user, isLoading, refetchUser]);
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (context === undefined) throw new Error('useAuth must be used within an AuthProvider');
-  return context;
-};
+export function useAuth(){const context=useContext(AuthContext);if(!context)throw new Error('useAuth must be used within AuthProvider');return context;}
