@@ -15,10 +15,10 @@ import { Loader2 } from 'lucide-react';
 
 // Define roles allowed for each link
 const adminNavLinks = [
-  { href: '/admin', label: 'Overview', icon: LayoutDashboard, roles: ['admin', 'staff'] },
+  { href: '/admin', label: 'Overview', icon: LayoutDashboard, roles: ['admin'] },
   { href: '/admin/orders', label: 'Orders', icon: ShoppingBag, roles: ['admin', 'staff'] },
   { href: '/admin/products', label: 'Products', icon: Package, roles: ['admin', 'staff'] },
-  { href: '/admin/users', label: 'Customers', icon: Users, roles: ['admin'] }, // Admin Only
+  { href: '/admin/users', label: 'Accounts & Access', icon: Users, roles: ['admin'] }, // Admin Only
   { href: '/admin/inventory', label: 'Inventory', icon: Package, roles: ['admin', 'staff'] },
   { href: '/admin/reports', label: 'Analytics', icon: BarChart, roles: ['admin'] }, // Admin Only
   { href: '/admin/reviews', label: 'Reviews', icon: MessageSquare, roles: ['admin', 'staff'] },
@@ -35,6 +35,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   // 1. Allow both Admin and Staff
   const isAuthorized = user?.role === "admin" || user?.role === "staff";
 
+  const routeAllowed = adminNavLinks.some(link => link.roles.includes(user?.role || '') &&
+    (pathname === link.href || (link.href !== '/admin' && pathname.startsWith(link.href + '/'))));
+
   useEffect(() => {
     if (!isAuthLoading) {
         if (!isLoggedIn) {
@@ -45,10 +48,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         // 2. Update Security Check
         if (isLoggedIn && !isAuthorized) {
             alert({ title: "Access Denied", message: "Management privileges required.", variant: 'error' });
-            router.push('/account'); 
+            router.push('/account');
+            return;
         }
+        if (isLoggedIn && isAuthorized && !routeAllowed) router.replace(user?.role === 'staff' ? '/admin/orders' : '/admin');
     }
-  }, [isLoggedIn, isAuthorized, isAuthLoading, router, alert]);
+  }, [isLoggedIn, isAuthorized, isAuthLoading, routeAllowed, user?.role, router, alert]);
 
   useEffect(() => {
     setIsSidebarOpen(false);
@@ -68,7 +73,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!isAuthorized) return null;
+  if (!isLoggedIn || !isAuthorized || !routeAllowed) return null;
 
   // 3. Filter Links based on Role
   const visibleLinks = adminNavLinks.filter(link => 
