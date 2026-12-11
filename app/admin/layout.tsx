@@ -1,153 +1,22 @@
-// app/admin/layout.tsx
-
 'use client';
-
-import { ReactNode, useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Package, Users, LayoutDashboard, ShoppingBag, BarChart, Menu, X, MessageSquare, Tag, LogOut } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
+import { usePathname, useRouter } from 'next/navigation';
+import { LayoutDashboard, Package, Layers, ShoppingBag, Users, Tag, BarChart, MessageSquare, Menu, X, PanelLeftClose, PanelLeftOpen, LogOut, ArrowUpRight, Loader2 } from 'lucide-react';
 import { useAuth } from '@/lib/hooks/useAuth';
-import { useRouter, usePathname } from 'next/navigation';
-import { useAlert } from '@/components/shared/ModalAlert';
-import { Loader2 } from 'lucide-react';
-
-// Define roles allowed for each link
-const adminNavLinks = [
-  { href: '/admin', label: 'Overview', icon: LayoutDashboard, roles: ['admin'] },
-  { href: '/admin/orders', label: 'Orders', icon: ShoppingBag, roles: ['admin', 'staff'] },
-  { href: '/admin/products', label: 'Products', icon: Package, roles: ['admin', 'staff'] },
-  { href: '/admin/users', label: 'Accounts & Access', icon: Users, roles: ['admin'] }, // Admin Only
-  { href: '/admin/inventory', label: 'Inventory', icon: Package, roles: ['admin', 'staff'] },
-  { href: '/admin/reports', label: 'Analytics', icon: BarChart, roles: ['admin'] }, // Admin Only
-  { href: '/admin/reviews', label: 'Reviews', icon: MessageSquare, roles: ['admin', 'staff'] },
-  { href: '/admin/discounts', label: 'Discounts', icon: Tag, roles: ['admin'] }, // Admin Only
-];
-
-export default function AdminLayout({ children }: { children: ReactNode }) {
-  const { isLoggedIn, user, logout, isLoading: isAuthLoading } = useAuth();
-  const router = useRouter();
-  const pathname = usePathname();
-  const { alert } = useAlert();
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  
-  // 1. Allow both Admin and Staff
-  const isAuthorized = user?.role === "admin" || user?.role === "staff";
-
-  const routeAllowed = adminNavLinks.some(link => link.roles.includes(user?.role || '') &&
-    (pathname === link.href || (link.href !== '/admin' && pathname.startsWith(link.href + '/'))));
-
-  useEffect(() => {
-    if (!isAuthLoading) {
-        if (!isLoggedIn) {
-            router.push('/account/auth/login');
-            return;
-        }
-        
-        // 2. Update Security Check
-        if (isLoggedIn && !isAuthorized) {
-            alert({ title: "Access Denied", message: "Management privileges required.", variant: 'error' });
-            router.push('/account');
-            return;
-        }
-        if (isLoggedIn && isAuthorized && !routeAllowed) router.replace(user?.role === 'staff' ? '/admin/orders' : '/admin');
-    }
-  }, [isLoggedIn, isAuthorized, isAuthLoading, routeAllowed, user?.role, router, alert]);
-
-  useEffect(() => {
-    setIsSidebarOpen(false);
-  }, [pathname]);
-
-  const handleLogout = async () => {
-    if (!(await logout())) return;
-    router.push('/account/auth/login');
-    alert({ title: "Signed Out", message: "Logged out of Management Dashboard.", variant: 'info' });
-  };
-  
-  if (isAuthLoading || (isLoggedIn && !isAuthorized)) {
-    return (
-      <div className="flex justify-center items-center h-screen bg-gray-50">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (!isLoggedIn || !isAuthorized || !routeAllowed) return null;
-
-  // 3. Filter Links based on Role
-  const visibleLinks = adminNavLinks.filter(link => 
-    link.roles.includes(user?.role || '')
-  );
-
-  return (
-    <div className="h-screen flex flex-col md:flex-row bg-gray-50 overflow-hidden">
-      {/* Mobile Header */}
-      <div className="md:hidden bg-white border-b shadow-sm p-4 flex items-center justify-between sticky top-0 z-50">
-        <h1 className="text-xl font-serif font-bold tracking-widest text-primary">
-          {user?.role === 'admin' ? 'Admin Panel' : 'Staff Panel'}
-        </h1>
-        <Button 
-          variant="ghost" 
-          size="icon"
-          onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-        >
-          {isSidebarOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-        </Button>
-      </div>
-
-      {isSidebarOpen && <div className="fixed inset-0 bg-black/50 z-40 md:hidden" onClick={() => setIsSidebarOpen(false)} />}
-
-      <aside className={cn(
-        "w-64 bg-white border-r shadow-lg flex flex-col",
-        "fixed md:sticky inset-y-0 md:top-0 left-0 z-50 md:h-screen transform transition-transform duration-300",
-        isSidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-      )}>
-        <div className="flex-shrink-0 p-4">
-          <h1 className="hidden md:block text-2xl font-serif font-bold tracking-widest text-primary mb-6">
-             {user?.role === 'admin' ? 'Admin Panel' : 'Staff Panel'}
-          </h1>
-          
-          <div className="mb-6 px-3 py-2 bg-muted/50 rounded-lg">
-              <p className="text-xs font-bold text-muted-foreground uppercase">Logged in as</p>
-              <p className="font-medium truncate">{user?.name}</p>
-              <p className="text-xs text-primary font-semibold capitalize">{user?.role}</p>
-          </div>
-        </div>
-
-        <nav className="flex flex-col space-y-1 flex-grow overflow-y-auto px-4 scrollbar-thin scrollbar-thumb-primary/20 scrollbar-track-transparent">
-          {visibleLinks.map((link) => {
-            const isActive = pathname === link.href || (link.href !== '/admin' && pathname.startsWith(link.href));
-            const Icon = link.icon;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                className={cn(
-                  "flex items-center p-3 rounded-lg transition-colors duration-200 min-h-[48px]",
-                  isActive 
-                    ? "bg-primary text-primary-foreground font-semibold shadow-md" 
-                    : "text-foreground hover:bg-muted hover:text-primary"
-                )}
-              >
-                <Icon className="w-5 h-5 mr-3 flex-shrink-0" />
-                <span className="text-sm">{link.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-        
-        <div className="flex-shrink-0 p-4">
-          <Separator className="mb-4" />
-          <Button onClick={handleLogout} variant="outline" className="w-full text-red-500 hover:bg-red-50 hover:text-red-600 border-red-200">
-            <LogOut className="w-4 h-4 mr-2" /> Sign Out
-          </Button>
-        </div>
-      </aside>
-
-      <main className="flex-1 p-4 md:p-8 overflow-y-auto">
-        {children}
-      </main>
-    </div>
-  );
+const groups=[{name:'Workspace',links:[{href:'/admin',label:'Overview',icon:LayoutDashboard,admin:true},{href:'/admin/products',label:'Products',icon:Package,admin:false},{href:'/admin/inventory',label:'Inventory',icon:Layers,admin:false},{href:'/admin/orders',label:'Orders',icon:ShoppingBag,admin:false}]},{name:'Management',links:[{href:'/admin/reviews',label:'Reviews',icon:MessageSquare,admin:false},{href:'/admin/discounts',label:'Discounts',icon:Tag,admin:true},{href:'/admin/reports',label:'Reports',icon:BarChart,admin:true},{href:'/admin/users',label:'Accounts & Access',icon:Users,admin:true}]}];
+const active=(path:string,href:string)=>path===href||(href!='/admin'&&path.startsWith(href+'/'));
+export default function AdminLayout({children}:{children:ReactNode}) {
+ const {user,isLoggedIn,isLoading,logout}=useAuth();const router=useRouter();const path=usePathname();
+ const [compact,setCompact]=useState(false);const [open,setOpen]=useState(false);const [signingOut,setSigningOut]=useState(false);const drawer=useRef<HTMLDialogElement>(null);const trigger=useRef<HTMLButtonElement>(null);
+ const authorized=user?.role==='admin'||user?.role==='staff';const visible=groups.map(g=>({...g,links:g.links.filter(l=>!l.admin||user?.role==='admin')}));const current=visible.flatMap(g=>g.links).find(l=>active(path,l.href));const routeAllowed=!!current;
+ useEffect(()=>{if(isLoading)return;if(!isLoggedIn)router.replace('/account/auth/login');else if(!authorized)router.replace('/account');else if(!routeAllowed)router.replace(user?.role==='staff'?'/admin/orders':'/admin');},[isLoading,isLoggedIn,authorized,routeAllowed,user?.role,router]);
+ useEffect(()=>{setOpen(false);},[path]);
+ useEffect(()=>{const d=drawer.current;if(!d)return;if(open&&!d.open)d.showModal();else if(!open&&d.open)d.close();},[open]);
+ useEffect(()=>{if(!open)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous;};},[open]);
+ useEffect(()=>{const mq=window.matchMedia('(min-width: 1024px)');const change=()=>{if(mq.matches)setOpen(false);};mq.addEventListener('change',change);return()=>mq.removeEventListener('change',change);},[]);
+ async function signOut(){setSigningOut(true);try{if(await logout())router.replace('/account/auth/login');}finally{setSigningOut(false);}}
+ function navigation(small:boolean, mobile=false){return <div className="flex h-full min-h-0 flex-col bg-[#191b20] text-[#e5e7eb]"><div className={`flex h-20 shrink-0 items-center gap-3 border-b border-white/10 px-4 ${mobile?'pr-12':''}`}><div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#d0b783] font-serif text-xl font-bold text-[#191b20]">S</div>{!small&&<div className="min-w-0"><div className="text-sm font-semibold tracking-[0.16em] text-white">SCENT HAVEN</div><div className="mt-1 text-xs text-gray-400">Business workspace</div></div>}</div><nav aria-label="Administration" className="flex-1 space-y-7 overflow-y-auto p-3">{visible.map(g=><section key={g.name}><div className={small?'sr-only':'mb-2 px-3 text-[11px] font-semibold uppercase tracking-widest text-gray-400'}>{g.name}</div><div className="space-y-1">{g.links.map(l=><Link key={l.href} href={l.href} title={small?l.label:undefined} aria-label={l.label} aria-current={active(path,l.href)?'page':undefined} onClick={()=>setOpen(false)} className={`flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-[#d0b783] ${small?'justify-center':''} ${active(path,l.href)?'bg-[#3b352c] font-semibold text-[#f0d49b]':'text-gray-300 hover:bg-white/10 hover:text-white'}`}><l.icon className="size-5 shrink-0" aria-hidden="true"/>{!small&&l.label}</Link>)}</div></section>)}</nav><div className="shrink-0 space-y-2 border-t border-white/10 p-3"><Link href="/" aria-label="Visit storefront" title="Visit storefront" className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm hover:bg-white/10"><ArrowUpRight className="size-5 shrink-0"/>{!small&&'Visit storefront'}</Link><div className={`flex items-center gap-3 rounded-lg bg-white/5 ${small?'justify-center p-2':'p-3'}`}><span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#d0b783] text-sm font-semibold text-[#191b20]">{user?.name?.charAt(0).toUpperCase()||'S'}</span>{!small&&<div className="min-w-0"><div className="truncate text-sm font-medium text-white">{user?.name}</div><div className="text-xs capitalize text-gray-400">{user?.role}</div></div>}</div><button type="button" disabled={signingOut} onClick={signOut} aria-label="Sign out" title="Sign out" className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm hover:bg-white/10 disabled:opacity-50"><LogOut className="size-5 shrink-0"/>{!small&&(signingOut?'Signing out…':'Sign out')}</button></div></div>}
+ if(isLoading||!isLoggedIn||!authorized||!current)return <div role="status" className="grid min-h-dvh place-items-center bg-[#f7f7f5]"><div className="flex items-center gap-3 text-sm text-gray-700"><Loader2 className="size-5 animate-spin"/>Opening workspace…</div></div>;
+ return <div className="min-h-dvh bg-[#f7f7f5] text-[#191b20] lg:flex"><a href="#admin-content" className="sr-only focus:not-sr-only focus:fixed focus:z-50 focus:bg-white focus:p-3">Skip to content</a><aside className={`sticky top-0 hidden h-dvh shrink-0 lg:block ${compact?'w-[76px]':'w-[252px]'}`}>{navigation(compact)}</aside><dialog ref={drawer} aria-label="Administration navigation" onCancel={()=>setOpen(false)} onClose={()=>{setOpen(false);trigger.current?.focus();}} onClick={e=>{if(e.target===e.currentTarget)setOpen(false);}} className="fixed inset-y-0 left-0 m-0 h-dvh max-h-dvh w-[min(300px,85vw)] max-w-none border-0 bg-[#191b20] p-0 text-white backdrop:bg-black/50 lg:hidden"><div className="relative h-full"><button type="button" aria-label="Close navigation" onClick={()=>setOpen(false)} className="absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-lg bg-[#191b20] text-white hover:bg-[#35373d]"><X className="size-5"/></button>{navigation(false,true)}</div></dialog><div className="min-w-0 flex-1"><header className="sticky top-0 z-20 flex min-h-16 items-center gap-3 border-b border-gray-200 bg-white px-3 sm:px-6"><button ref={trigger} type="button" aria-label="Open navigation" aria-expanded={open} onClick={()=>setOpen(true)} className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-gray-100 lg:hidden"><Menu className="size-5"/></button><button type="button" aria-label={compact?'Expand sidebar':'Collapse sidebar'} onClick={()=>setCompact(!compact)} className="hidden size-11 shrink-0 place-items-center rounded-lg hover:bg-gray-100 lg:grid">{compact?<PanelLeftOpen className="size-5"/>:<PanelLeftClose className="size-5"/>}</button><div className="min-w-0 flex-1"><div className="text-xs text-gray-500">Management / Workspace</div><div className="truncate text-sm font-semibold">{current.label}</div></div><span className="hidden rounded-full border border-gray-200 px-3 py-1.5 text-xs font-medium capitalize text-gray-600 sm:inline-block">{user?.role}</span></header><main id="admin-content" tabIndex={-1} className="mx-auto min-w-0 max-w-[1600px] p-3 sm:p-6 xl:p-8">{children}</main></div></div>;
 }

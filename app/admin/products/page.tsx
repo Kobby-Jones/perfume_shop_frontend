@@ -1,221 +1,54 @@
-// app/admin/products/page.tsx
-
 'use client';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Archive, ChevronLeft, ChevronRight, CircleAlert, Loader2, Package, Plus, Search, X } from 'lucide-react';
+import { apiFetch, ApiError } from '@/lib/api/httpClient';
+import { useAuth } from '@/lib/hooks/useAuth';
 
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Package, Plus, Loader2, Edit, Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { useState, useMemo } from 'react';
-import { apiFetch } from '@/lib/api/httpClient';
-import { useAlert } from '@/components/shared/ModalAlert';
-import { ProductForm } from '@/components/admin/ProductForm';
-import { Badge } from '@/components/ui/badge';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-
-// Define the precise structure expected from the backend
-interface AdminProduct {
-    id: number;
-    name: string;
-    description: string;
-    price: number;
-    availableStock: number;
-    category: string;
-    brand: string;
-    images: string[];
-}
-
-interface AdminProductsRawResponse {
-    products: AdminProduct[];
-    totalCount: number;
-}
-
-type AdminProductsFinalData = AdminProduct[];
-
-export default function AdminProductsPage() {
-    const queryClient = useQueryClient();
-    const { alert } = useAlert();
-    
-    const [searchTerm, setSearchTerm] = useState('');
-    const [isFormOpen, setIsFormOpen] = useState(false);
-    const [editingProduct, setEditingProduct] = useState<AdminProduct | undefined>(undefined);
-    const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-    const [productToDelete, setProductToDelete] = useState<AdminProduct | null>(null);
-
-    // Fetch Products (GET /api/products)
-    const { data: products = [], isLoading, isError } = useQuery<
-        AdminProductsRawResponse,
-        Error,
-        AdminProductsFinalData
-    >({
-        queryKey: ['adminProducts'],
-        // Fetch all products (limit=999 to simulate no pagination for admin table)
-        queryFn: () => apiFetch('/products?limit=999'),
-        select: (data) => data.products,
-    });
-
-    // Delete Mutation (DELETE /api/admin/products/:id)
-    const deleteMutation = useMutation({
-        mutationFn: (id: number) => apiFetch(`/admin/products/${id}`, { method: 'DELETE' }),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['adminProducts'] });
-            alert({ title: "Product Deleted", message: "Item successfully removed from catalog.", variant: 'success' });
-            setDeleteConfirmOpen(false);
-            setProductToDelete(null);
-        },
-        onError: (error: any) => {
-            alert({ title: "Delete Failed", message: error.message || "Could not delete product.", variant: 'error' });
-            setDeleteConfirmOpen(false);
-        },
-    });
-
-    const handleEdit = (product: AdminProduct) => {
-        setEditingProduct(product);
-        setIsFormOpen(true);
-    };
-
-    const handleNew = () => {
-        setEditingProduct(undefined);
-        setIsFormOpen(true);
-    };
-    
-    const handleDelete = (product: AdminProduct) => {
-        setProductToDelete(product);
-        setDeleteConfirmOpen(true);
-    };
-
-    const confirmDelete = () => {
-        if (productToDelete) {
-            deleteMutation.mutate(productToDelete.id);
-        }
-    };
-
-    const filteredProducts = useMemo(() => {
-        return products.filter(p => 
-            p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            p.brand.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-    }, [products, searchTerm]);
-
-    const formatGHS = (amount: number) => 
-        new Intl.NumberFormat('en-GH', { style: 'currency', currency: 'GHS' }).format(amount);
-
-    if (isLoading) return (
-        <div className="flex justify-center py-12">
-            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
-    );
-    
-    if (isError) return <div className="text-red-500 p-4">Failed to load product catalog.</div>;
-
-    return (
-        <div className="space-y-4 md:space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <h1 className="text-2xl md:text-3xl font-bold flex items-center">
-                    <Package className="w-6 h-6 md:w-8 md:h-8 mr-2 md:mr-3" /> 
-                    <span>Products <span className="text-base md:text-xl">({products.length})</span></span>
-                </h1>
-                <Button onClick={handleNew} size="sm" className="self-start sm:self-auto">
-                    <Plus className="w-4 h-4 md:w-5 md:h-5 mr-2" /> Add Product
-                </Button>
-            </div>
-
-            <Input 
-                placeholder="Search by name or brand..." 
-                value={searchTerm} 
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full"
-            />
-
-            {/* Desktop Table View */}
-            <div className="bg-white rounded-xl shadow-md overflow-x-auto">
-                <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                        <tr>
-                            {['ID', 'Name', 'Category', 'Price (GHS)', 'Stock', 'Actions'].map(header => (
-                                <th key={header} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                    {header}
-                                </th>
-                            ))}
-                        </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                        {filteredProducts.map((p) => (
-                            <tr key={p.id} className={p.availableStock < 5 ? 'bg-yellow-50/50' : ''}>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{p.id}</td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{p.name}</td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{p.category}</td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{formatGHS(p.price)}</td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm font-bold">
-                                    <span className={p.availableStock < 5 ? 'text-red-600' : 'text-green-600'}>
-                                        {p.availableStock}
-                                    </span>
-                                </td>
-                                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                                    <Button variant="ghost" size="sm" onClick={() => handleEdit(p)} title="Edit Product">
-                                        <Edit className="w-4 h-4 text-blue-500" />
-                                    </Button>
-                                    <Button 
-                                        variant="ghost" 
-                                        size="sm" 
-                                        onClick={() => handleDelete(p)} 
-                                        title="Delete Product" 
-                                        disabled={deleteMutation.isPending}
-                                    >
-                                        <Trash2 className="w-4 h-4 text-red-500" />
-                                    </Button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-            
-            {/* Product Form Dialog */}
-            <ProductForm 
-                open={isFormOpen} 
-                onOpenChange={setIsFormOpen} 
-                product={editingProduct}
-            />
-
-            {/* Delete Confirmation Dialog */}
-            <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Confirm Deletion</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            Are you sure you want to delete <strong>"{productToDelete?.name}"</strong>? 
-                            This action cannot be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction 
-                            onClick={confirmDelete}
-                            disabled={deleteMutation.isPending}
-                            className="bg-red-600 hover:bg-red-700"
-                        >
-                            {deleteMutation.isPending ? (
-                                <>
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                    Deleting...
-                                </>
-                            ) : (
-                                'Delete'
-                            )}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-        </div>
-    );
+type Status='draft'|'active'|'archived';
+type Product={id:number;name:string;description:string;sku:string;slug:string;barcode:string|null;familyCode:string|null;volumeMl:number|null;concentration:string|null;category:string;brand:string;price:string|number;originalPrice:string|number|null;availableStock:number;status:Status;isFeatured:boolean;images:string[]};
+type Catalog={products:Product[];totalCount:number};
+type Draft={name:string;description:string;sku:string;slug:string;barcode:string;familyCode:string;volumeMl:string;concentration:string;category:string;brand:string;price:string;originalPrice:string;isFeatured:boolean};
+const blank:Draft={name:'',description:'',sku:'',slug:'',barcode:'',familyCode:'',volumeMl:'',concentration:'',category:'Unisex',brand:'',price:'',originalPrice:'',isFeatured:false};
+const toDraft=(p:Product):Draft=>({name:p.name,description:p.description,sku:p.sku,slug:p.slug,barcode:p.barcode??'',familyCode:p.familyCode??'',volumeMl:p.volumeMl==null?'':String(p.volumeMl),concentration:p.concentration??'',category:p.category,brand:p.brand,price:String(p.price),originalPrice:p.originalPrice==null?'':String(p.originalPrice),isFeatured:p.isFeatured});
+const money=(value:string|number)=>new Intl.NumberFormat('en-GH',{style:'currency',currency:'GHS'}).format(Number(value));
+const input='min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-[#191b20] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#816632] disabled:bg-gray-100 disabled:text-gray-600';
+const secondary='inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#816632] disabled:opacity-50';
+const primary='inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#191b20] px-4 py-2 text-sm font-semibold text-white hover:bg-[#35373d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#816632] disabled:opacity-50';
+const statusClass:Record<Status,string>={active:'bg-emerald-50 text-emerald-800',draft:'bg-amber-50 text-amber-900',archived:'bg-gray-100 text-gray-700'};
+const limit=20;
+function StatusLabel({status}:{status:Status}){return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium capitalize ${statusClass[status]||'bg-gray-100 text-gray-700'}`}>{status}</span>}
+function errorMessage(error:unknown){if(error instanceof ApiError&&Array.isArray(error.data?.errors))return `${error.message} ${error.data.errors.map((x:{field:string;message:string})=>`${x.field}: ${x.message}`).join('; ')}`;return error instanceof Error?error.message:'Operation failed. Please retry.';}
+export default function AdminProductsPage(){
+ const {user}=useAuth();const admin=user?.role==='admin';const qc=useQueryClient();
+ const [search,setSearch]=useState('');const [searchQuery,setSearchQuery]=useState('');const [filter,setFilter]=useState('');const [page,setPage]=useState(1);const [sort,setSort]=useState('');
+ const [editor,setEditor]=useState<'new'|Product|null>(null);const [draft,setDraft]=useState<Draft>(blank);const [pending,setPending]=useState(false);const lock=useRef(false);const [formError,setFormError]=useState('');const [notice,setNotice]=useState('');const [action,setAction]=useState<{product:Product;status:Status}|null>(null);const [actionError,setActionError]=useState('');const confirmRef=useRef<HTMLDialogElement>(null);const editorRef=useRef<HTMLDivElement>(null);const addRef=useRef<HTMLButtonElement>(null);const [auditProduct,setAuditProduct]=useState<Product|null>(null);const auditRef=useRef<HTMLDialogElement>(null);
+ const query=useQuery<Catalog>({queryKey:['adminProducts',searchQuery,filter,page,sort],queryFn:()=>apiFetch('/admin/products?'+new URLSearchParams({search:searchQuery,status:filter,page:String(page),limit:String(limit),sort})),retry:false});
+ const audit=useQuery<{events:{id:number;action:string;actorId:number;createdAt:string}[]}>({queryKey:['productAudit',auditProduct?.id],queryFn:()=>apiFetch(`/admin/products/${auditProduct?.id}/audit`),enabled:admin&&!!auditProduct,retry:false});
+ useEffect(()=>{const timer=setTimeout(()=>{setSearchQuery(search);setPage(1);},300);return()=>clearTimeout(timer);},[search]);
+ const pages=Math.max(1,Math.ceil((query.data?.totalCount??0)/limit));
+ useEffect(()=>{if(query.data&&page>pages)setPage(pages);},[query.data,page,pages]);
+ useEffect(()=>{if(action&&!confirmRef.current?.open)confirmRef.current?.showModal();else if(!action&&confirmRef.current?.open)confirmRef.current.close();},[action]);
+ useEffect(()=>{if(auditProduct&&!auditRef.current?.open)auditRef.current?.showModal();else if(!auditProduct&&auditRef.current?.open)auditRef.current.close();},[auditProduct]);
+ useEffect(()=>{if(editor)editorRef.current?.focus();},[editor]);
+ const setField=<K extends keyof Draft>(key:K,value:Draft[K])=>setDraft(d=>({...d,[key]:value}));
+ const begin=(p:'new'|Product)=>{setEditor(p);setDraft(p==='new'?{...blank}:toDraft(p));setFormError('');setNotice('');};
+ const closeEditor=()=>{if(pending)return;const initial=editor==='new'?blank:editor?toDraft(editor):blank;if(JSON.stringify(initial)!==JSON.stringify(draft)&&!window.confirm('Discard unsaved changes?'))return;setEditor(null);setFormError('');requestAnimationFrame(()=>addRef.current?.focus());};
+ const refresh=()=>qc.invalidateQueries(); // Also refresh storefront and inventory caches after catalog changes.
+ async function save(e:FormEvent){e.preventDefault();if(!editor||lock.current)return;setFormError('');const newItem=editor==='new';const legacy=typeof editor==='object'&&editor.sku.startsWith('LEGACY-');
+ const payload={name:draft.name.trim(),description:draft.description.trim(),brand:draft.brand.trim(),category:draft.category,volumeMl:Number(draft.volumeMl),concentration:draft.concentration.trim(),price:draft.price.trim(),originalPrice:draft.originalPrice.trim()||null,barcode:draft.barcode.trim()||null,familyCode:draft.familyCode.trim()||null,isFeatured:draft.isFeatured,...(newItem||(legacy&&admin)?{sku:draft.sku.trim(),slug:draft.slug.trim()}: {})};
+ if(!/^\d{1,8}(\.\d{1,2})?$/.test(payload.price)||Number(payload.price)<=0){setFormError('Enter a positive selling price with no more than two decimal places.');return;}
+ if(payload.originalPrice&&(!/^\d{1,8}(\.\d{1,2})?$/.test(payload.originalPrice)||Number(payload.originalPrice)<=Number(payload.price))){setFormError('Original price must exceed the selling price and have no more than two decimal places.');return;}
+ lock.current=true;setPending(true);try{await apiFetch(newItem?'/admin/products':`/admin/products/${editor.id}`,{method:newItem?'POST':'PUT',body:JSON.stringify(payload)});setEditor(null);setNotice(newItem?'Draft created. Review it before publishing.':'Product details saved.');void refresh();requestAnimationFrame(()=>addRef.current?.focus());}catch(err){setFormError(errorMessage(err));}finally{lock.current=false;setPending(false);}}
+ async function changeStatus(){if(!action||lock.current||!admin)return;lock.current=true;setPending(true);setActionError('');try{await apiFetch(`/admin/products/${action.product.id}/status`,{method:'PATCH',body:JSON.stringify({status:action.status})});setAction(null);setNotice('Product status updated.');void refresh();}catch(err){setActionError(errorMessage(err));}finally{lock.current=false;setPending(false);}}
+ function actions(p:Product){return <div className="flex flex-wrap items-center gap-2">{p.status!=='archived'&&<button type="button" className={secondary} onClick={()=>begin(p)}>Edit</button>}{admin&&p.status!=='archived'&&<><button type="button" className={secondary} onClick={()=>{setActionError('');setAction({product:p,status:p.status==='active'?'draft':'active'});}}>{p.status==='active'?'Unpublish':'Publish'}</button><button type="button" className={`${secondary} text-red-800`} onClick={()=>{setActionError('');setAction({product:p,status:'archived'});}}><Archive className="size-4"/>Archive</button></>}{admin&&<button type="button" className={secondary} onClick={()=>setAuditProduct(p)}>History</button>}</div>}
+ const field=(key:keyof Omit<Draft,'isFeatured'>,label:string,options:{required?:boolean;type?:string;maxLength?:number;disabled?:boolean;placeholder?:string;pattern?:string;min?:number;max?:number}={})=><label className="block min-w-0 space-y-1.5"><span className="text-sm font-medium">{label}{options.required?' *':''}</span><input className={input} value={draft[key]} onChange={e=>setField(key,e.target.value)} {...options}/></label>;
+ const immutable=editor!==null&&editor!=='new'&&(!editor.sku.startsWith('LEGACY-')||!admin);
+ return <div className="space-y-5"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-widest text-[#816632]">Catalog management</p><h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">Products</h1><p className="mt-1 max-w-2xl text-sm leading-6 text-gray-600">Manage sellable fragrance variants, prices and publication status.</p></div><button ref={addRef} type="button" className={primary} disabled={!!editor||pending} onClick={()=>begin('new')}><Plus className="size-4"/>Add product</button></div>
+ {notice&&<div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{notice}</div>}
+ {editor?<div ref={editorRef} tabIndex={-1} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6"><div className="mb-5 flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">{editor==='new'?'New product draft':'Edit product'}</h2><p className="mt-1 text-sm text-gray-600">Required fields are marked *. Use a distinct product name for each sellable variant, for example including its volume. Stock is managed separately.</p></div><button type="button" className={secondary} onClick={closeEditor} disabled={pending} aria-label="Close editor"><X className="size-4"/></button></div><form onSubmit={save} className="space-y-6"><fieldset disabled={pending} className="space-y-4"><legend className="mb-3 text-sm font-semibold text-[#816632]">Product identity</legend><div className="grid gap-4 sm:grid-cols-2">{field('name','Product name',{required:true,maxLength:160})}{field('brand','Brand',{required:true,maxLength:100})}{field('sku','SKU',{required:true,maxLength:64,disabled:immutable})}{field('slug','URL slug',{required:true,maxLength:160,disabled:immutable,pattern:'[a-z0-9]+(-[a-z0-9]+)*'})}{field('barcode','Barcode',{pattern:'[0-9]{8,14}',maxLength:14})}{field('familyCode','Family code',{maxLength:64})}{field('volumeMl','Volume (ml)',{type:'number',required:true,min:1,max:10000})}{field('concentration','Concentration',{required:true,maxLength:80})}<label className="space-y-1.5"><span className="text-sm font-medium">Category *</span><select className={input} required value={draft.category} onChange={e=>setField('category',e.target.value)}>{['Men','Women','Unisex'].map(v=><option key={v}>{v}</option>)}</select></label></div><label className="block space-y-1.5"><span className="text-sm font-medium">Description *</span><textarea className={`${input} min-h-28`} required maxLength={5000} value={draft.description} onChange={e=>setField('description',e.target.value)}/></label></fieldset><fieldset disabled={pending} className="border-t border-gray-200 pt-4"><legend className="pr-3 text-sm font-semibold text-[#816632]">Pricing (GHS)</legend><div className="grid gap-4 sm:grid-cols-2">{field('price','Selling price',{required:true,placeholder:'0.00'})}{field('originalPrice','Original price (optional)',{placeholder:'0.00'})}</div><label className="mt-4 flex min-h-11 items-center gap-3 text-sm"><input type="checkbox" checked={draft.isFeatured} onChange={e=>setField('isFeatured',e.target.checked)} className="size-5 accent-[#191b20]"/>Feature product on storefront when active</label></fieldset>{formError&&<p role="alert" className="break-words rounded-lg bg-red-50 p-3 text-sm text-red-900">{formError}</p>}<div className="flex flex-wrap justify-end gap-3 border-t border-gray-200 pt-4"><button type="button" className={secondary} onClick={closeEditor} disabled={pending}>Cancel</button><button type="submit" className={primary} disabled={pending}>{pending&&<Loader2 className="size-4 animate-spin"/>}{pending?'Saving…':editor==='new'?'Create draft':'Save changes'}</button></div></form></div>:<section aria-label="Product catalog" className="min-w-0 rounded-xl border border-gray-200 bg-white shadow-sm"><div className="grid gap-3 border-b border-gray-200 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_170px_170px] xl:items-end"><label className="min-w-0 space-y-1.5 sm:col-span-2 xl:col-span-1"><span className="text-xs font-semibold text-gray-600">Search catalog</span><div className="relative"><Search className="pointer-events-none absolute left-3 top-3.5 size-4 text-gray-500"/><input className={`${input} pl-9`} placeholder="Name, brand, SKU or barcode" value={search} maxLength={150} onChange={e=>{setSearch(e.target.value);}}/></div></label><label className="space-y-1.5"><span className="text-xs font-semibold text-gray-600">Status</span><select className={input} value={filter} onChange={e=>{setFilter(e.target.value);setPage(1);}}><option value="">All statuses</option><option value="active">Active</option><option value="draft">Draft</option><option value="archived">Archived</option></select></label><label className="space-y-1.5"><span className="text-xs font-semibold text-gray-600">Sort by</span><select className={input} value={sort} onChange={e=>{setSort(e.target.value);setPage(1);}}><option value="">Newest first</option><option value="name-asc">Name A–Z</option><option value="price-asc">Price low to high</option><option value="price-desc">Price high to low</option></select></label></div>
+ {query.isPending?<div role="status" className="flex justify-center gap-2 p-10 text-sm text-gray-600"><Loader2 className="size-5 animate-spin"/>Loading catalog…</div>:query.isError?<div role="alert" className="space-y-3 p-6 text-sm text-red-900"><CircleAlert className="size-6"/><p>{errorMessage(query.error)}</p><button type="button" className={secondary} onClick={()=>void query.refetch()}>Retry</button></div>:!query.data?.products.length?<div className="space-y-3 p-10 text-center"><Package className="mx-auto size-10 text-gray-400"/><h2 className="font-semibold">No products found</h2><p className="text-sm text-gray-600">{search||filter?'Try changing your filters.':'Create your first fragrance draft to get started.'}</p>{(search||filter)&&<button type="button" className={secondary} onClick={()=>{setSearch('');setFilter('');setPage(1);}}>Clear filters</button>}</div>:<><div className="divide-y divide-gray-200 xl:hidden">{query.data.products.map(p=><article key={p.id} className="space-y-3 p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="break-words font-semibold">{p.name}</h2><p className="break-words text-sm text-gray-600">{p.brand} · {p.volumeMl??'—'} ml</p><p className="break-all text-xs text-gray-500">{p.sku}</p></div><StatusLabel status={p.status}/></div><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-semibold">{money(p.price)}</span><span className="text-gray-600">{p.availableStock} in stock</span></div>{actions(p)}</article>)}</div><div className="hidden overflow-x-auto xl:block"><table className="w-full text-left text-sm"><thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold text-gray-600"><tr>{['Product','SKU','Price','Stock','Status','Actions'].map(h=><th key={h} scope="col" className="px-4 py-3">{h}</th>)}</tr></thead><tbody className="divide-y divide-gray-200">{query.data.products.map(p=><tr key={p.id}><td className="max-w-[230px] px-4 py-4"><div className="break-words font-semibold">{p.name}</div><div className="break-words text-xs text-gray-600">{p.brand} · {p.volumeMl??'—'} ml</div></td><td className="max-w-[150px] break-all px-4 py-4 text-xs">{p.sku}</td><td className="whitespace-nowrap px-4 py-4 font-medium">{money(p.price)}</td><td className="px-4 py-4">{p.availableStock}</td><td className="px-4 py-4"><StatusLabel status={p.status}/></td><td className="px-4 py-4">{actions(p)}</td></tr>)}</tbody></table></div></>}
+ <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 p-4"><p className="text-sm text-gray-600">{query.data?`${query.data.totalCount} matching products · Page ${page} of ${pages}`:'Catalog results'}</p><div className="flex gap-2"><button type="button" className={secondary} disabled={page<=1||query.isFetching} onClick={()=>setPage(p=>p-1)} aria-label="Previous page"><ChevronLeft className="size-4"/></button><button type="button" className={secondary} disabled={page>=pages||query.isFetching} onClick={()=>setPage(p=>p+1)} aria-label="Next page"><ChevronRight className="size-4"/></button></div></div></section>}
+ <dialog ref={confirmRef} aria-labelledby="status-title" onCancel={e=>{if(pending)e.preventDefault();else setAction(null);}} onClose={()=>setAction(null)} className="m-auto w-[calc(100%_-_24px)] max-w-md rounded-xl border border-gray-200 bg-white p-5 text-[#191b20] shadow-xl backdrop:bg-black/50">{action&&<><h2 id="status-title" className="text-lg font-semibold">{action.status==='archived'?'Archive product?':action.status==='active'?'Publish product?':'Unpublish product?'}</h2><p className="mt-3 break-words text-sm text-gray-700">{action.product.name}</p><p className="mt-2 text-sm text-gray-600">{action.status==='archived'?'This removes the product from the storefront permanently while preserving historical records. It cannot be republished.':action.status==='active'?'This makes the product visible to customers. Confirm its information is ready. Image management will be enabled in the next catalog package.':'This hides the product from the storefront.'}</p>{actionError&&<p role="alert" className="mt-3 text-sm text-red-800">{actionError}</p>}<div className="mt-5 flex flex-wrap justify-end gap-2"><button type="button" className={secondary} disabled={pending} onClick={()=>setAction(null)}>Cancel</button><button type="button" className={primary} disabled={pending} onClick={()=>void changeStatus()}>{pending?'Updating…':'Confirm'}</button></div></>}</dialog>
+ <dialog ref={auditRef} aria-labelledby="audit-title" onClose={()=>setAuditProduct(null)} className="m-auto max-h-[85dvh] w-[calc(100%_-_24px)] max-w-lg overflow-y-auto rounded-xl border border-gray-200 bg-white p-5 text-[#191b20] shadow-xl backdrop:bg-black/50">{auditProduct&&<><div className="flex justify-between gap-3"><h2 id="audit-title" className="text-lg font-semibold">Product history</h2><button type="button" className={secondary} onClick={()=>setAuditProduct(null)} aria-label="Close history"><X className="size-4"/></button></div><p className="mt-2 break-words text-sm text-gray-600">{auditProduct.name}</p>{audit.isPending?<p role="status" className="mt-4 text-sm">Loading history…</p>:audit.isError?<p role="alert" className="mt-4 text-sm text-red-800">{errorMessage(audit.error)}</p>:<div className="mt-4 divide-y divide-gray-200">{audit.data?.events.length?audit.data.events.map(ev=><div key={ev.id} className="py-3"><p className="text-sm font-medium capitalize">{ev.action.replaceAll('_',' ')}</p><p className="text-xs text-gray-600">Actor #{ev.actorId} · {new Date(ev.createdAt).toLocaleString('en-GH')}</p></div>):<p className="py-3 text-sm text-gray-600">No recorded events.</p>}</div>}</>}</dialog></div>;
 }
