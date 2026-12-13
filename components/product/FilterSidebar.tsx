@@ -1,136 +1,14 @@
-// components/product/FilterSidebar.tsx
-
 'use client';
-
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useState, useEffect } from 'react';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { Slider } from '@/components/ui/slider';
-import { Separator } from '@/components/ui/separator';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-
-const CATEGORIES = ['Men', 'Women', 'Unisex', 'Niche', 'Sets'];
-const BRANDS = ['Chanel', 'Dior', 'Gucci', 'Tom Ford', 'Creed', 'Versace', 'YSL'];
-
-export function FilterSidebar() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-
-  // Initial state derived from URL
-  const [priceRange, setPriceRange] = useState([0, 5000]);
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-  const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
-
-  useEffect(() => {
-    const min = searchParams.get('minPrice') ? Number(searchParams.get('minPrice')) : 0;
-    const max = searchParams.get('maxPrice') ? Number(searchParams.get('maxPrice')) : 5000;
-    setPriceRange([min, max]);
-
-    const cat = searchParams.get('category');
-    setSelectedCategories(cat ? cat.split(',') : []);
-
-    const brand = searchParams.get('brand');
-    setSelectedBrands(brand ? brand.split(',') : []);
-  }, [searchParams]);
-
-  const applyFilters = () => {
-    const params = new URLSearchParams();
-    
-    if (selectedCategories.length > 0) params.set('category', selectedCategories.join(','));
-    if (selectedBrands.length > 0) params.set('brand', selectedBrands.join(','));
-    if (priceRange[0] > 0) params.set('minPrice', priceRange[0].toString());
-    if (priceRange[1] < 5000) params.set('maxPrice', priceRange[1].toString());
-    
-    // Preserve search query if it exists
-    const currentSearch = searchParams.get('search');
-    if (currentSearch) params.set('search', currentSearch);
-
-    router.push(`/shop?${params.toString()}`);
-  };
-
-  const toggleCategory = (cat: string) => {
-    setSelectedCategories(prev => 
-      prev.includes(cat) ? prev.filter(c => c !== cat) : [...prev, cat]
-    );
-  };
-
-  const toggleBrand = (brand: string) => {
-    setSelectedBrands(prev => 
-      prev.includes(brand) ? prev.filter(b => b !== brand) : [...prev, brand]
-    );
-  };
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h3 className="font-semibold mb-4">Price Range (GHS)</h3>
-        <Slider
-          defaultValue={[0, 5000]}
-          value={priceRange}
-          max={5000}
-          step={50}
-          onValueChange={setPriceRange}
-          className="mb-4"
-        />
-        <div className="flex items-center justify-between text-sm">
-          <span>{priceRange[0]}</span>
-          <span>{priceRange[1]}+</span>
-        </div>
-      </div>
-
-      <Separator />
-
-      <Accordion type="multiple" defaultValue={['categories', 'brands']} className="w-full">
-        <AccordionItem value="categories">
-          <AccordionTrigger>Categories</AccordionTrigger>
-          <AccordionContent>
-            <div className="space-y-2">
-              {CATEGORIES.map((cat) => (
-                <div key={cat} className="flex items-center space-x-2">
-                  <Checkbox 
-                    id={`cat-${cat}`} 
-                    checked={selectedCategories.includes(cat)}
-                    onCheckedChange={() => toggleCategory(cat)}
-                  />
-                  <Label htmlFor={`cat-${cat}`}>{cat}</Label>
-                </div>
-              ))}
-            </div>
-          </AccordionContent>
-        </AccordionItem>
-
-        <AccordionItem value="brands">
-          <AccordionTrigger>Brands</AccordionTrigger>
-          <AccordionContent>
-            <div className="space-y-2">
-              {BRANDS.map((brand) => (
-                <div key={brand} className="flex items-center space-x-2">
-                  <Checkbox 
-                    id={`brand-${brand}`}
-                    checked={selectedBrands.includes(brand)}
-                    onCheckedChange={() => toggleBrand(brand)}
-                  />
-                  <Label htmlFor={`brand-${brand}`}>{brand}</Label>
-                </div>
-              ))}
-            </div>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
-
-      <Button onClick={applyFilters} className="w-full">Apply Filters</Button>
-      
-      {(selectedCategories.length > 0 || selectedBrands.length > 0 || priceRange[0] > 0) && (
-        <Button 
-          variant="outline" 
-          className="w-full mt-2"
-          onClick={() => router.push('/shop')}
-        >
-          Clear All
-        </Button>
-      )}
-    </div>
-  );
+import { useRouter,useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { catalogFilters,catalogRefresh } from '@/lib/catalog';
+export function FilterSidebar(){const router=useRouter(),params=useSearchParams();const q=useQuery({queryKey:['public-catalog-filters'],queryFn:({signal})=>catalogFilters(signal),...catalogRefresh});
+ const update=(key:string,value:string)=>{const p=new URLSearchParams(params.toString());if(value)p.set(key,value);else p.delete(key);p.delete('page');router.push('/shop?'+p.toString());};
+ const style='min-h-11 w-full rounded-md border border-stone-300 bg-white px-3 text-sm text-stone-900';
+ return <div className="space-y-4"><h2 className="font-semibold">Refine your selection</h2>{q.isError&&<button onClick={()=>q.refetch()} className="text-sm underline">Could not load filters. Retry</button>}
+ <label className="block space-y-1 text-sm">Category<select className={style} value={params.get('category')??''} onChange={e=>update('category',e.target.value)}><option value="">All categories</option>{q.data?.categories.map(x=><option key={x}>{x}</option>)}</select></label>
+ <label className="block space-y-1 text-sm">Brand<select className={style} value={params.get('brand')??''} onChange={e=>update('brand',e.target.value)}><option value="">All brands</option>{q.data?.brands.map(x=><option key={x}>{x}</option>)}</select></label>
+ <label className="block space-y-1 text-sm">Sort by<select className={style} value={params.get('sort')??''} onChange={e=>update('sort',e.target.value)}><option value="">Newest first</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option></select></label>
+ <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={params.get('wholesale')==='true'} onChange={e=>update('wholesale',e.target.checked?'true':'')} className="size-5 accent-stone-900"/>Wholesale available</label>
+ <form key={`${params.get('minPrice')}-${params.get('maxPrice')}`} onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget),p=new URLSearchParams(params.toString());for(const k of ['minPrice','maxPrice']){const v=String(d.get(k)??'');if(v)p.set(k,v);else p.delete(k);}p.delete('page');router.push('/shop?'+p.toString());}} className="space-y-2"><p className="text-sm">Retail price range (GHS)</p><div className="grid grid-cols-2 gap-2"><input aria-label="Minimum price" name="minPrice" type="number" min="0" step="0.01" defaultValue={params.get('minPrice')??''} placeholder="Min" className={style}/><input aria-label="Maximum price" name="maxPrice" type="number" min="0" step="0.01" defaultValue={params.get('maxPrice')??''} placeholder="Max" className={style}/></div><button className="min-h-11 w-full rounded-md border text-sm">Apply price range</button></form><button onClick={()=>router.push('/shop')} className="min-h-11 text-sm underline">Clear filters</button></div>;
 }

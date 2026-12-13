@@ -29,7 +29,14 @@ export interface Product {
   originalPrice?: number | null; 
   images: string[];
   availableStock: number;
-  category: 'Men' | 'Women' | 'Unisex';
+  category: string;
+  sku?: string;
+  familyCode?: string | null;
+  volumeMl?: number | null;
+  concentration?: string | null;
+  wholesaleEnabled?: boolean;
+  wholesalePrice?: number | string | null;
+  wholesaleMinQuantity?: number | null;
   brand: string;
   isFeatured: boolean;
   rating?: number; 
